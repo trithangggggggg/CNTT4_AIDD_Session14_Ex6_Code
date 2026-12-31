@@ -9,6 +9,8 @@ const KG_SERVICES = {
   iron: { label: 'Ủi', minKg: 2, unitPrice: 12000, rushRate: 30 },
 };
 
+const DRY_CLEAN_SERVICE = { label: 'Giặt khô', unitPrice: 60000, rushRate: 50 };
+
 function normalizeBillableKg(kg, minKg) {
   let billableKg = kg;
   if (billableKg < minKg) billableKg = minKg;
@@ -36,49 +38,36 @@ function calculatePrice(order) {
   }
   if (order.service === 'dry_clean') {
     const itemCount = order.item_count || 0;
-    return applyDiscountsAndRounding(itemCount * 60000, itemCount, order.member, order.rush, 50);
+    return applyDiscountsAndRounding(
+      itemCount * DRY_CLEAN_SERVICE.unitPrice,
+      itemCount,
+      order.member,
+      order.rush,
+      DRY_CLEAN_SERVICE.rushRate
+    );
   }
   return -1;
 }
 
+function formatInvoiceModifiers(quantity, member, rush, rushRate) {
+  let modifiers = '';
+  if (member && quantity > 5) modifiers += ', thành viên -10%';
+  if (rush) modifiers += `, gấp +${rushRate}%`;
+  return modifiers;
+}
+
 function invoiceLine(order) {
-  let line = '';
-  let billableKg = order.kg;
-  if (order.service === 'wash_dry') {
-    if (billableKg < 3) billableKg = 3;
-    billableKg = Math.ceil(billableKg * 2) / 2;
-    line = 'Giặt sấy ' + String(billableKg).replace('.', ',') + ' kg x ' + vnd(15000);
-    if (order.member && billableKg > 5) line = line + ', thành viên -10%';
-    if (order.rush) line = line + ', gấp +50%';
-    line = line + ' = ' + vnd(calculatePrice(order));
-    return line;
-  }
-  if (order.service === 'wash_iron') {
-    if (billableKg < 3) billableKg = 3;
-    billableKg = Math.ceil(billableKg * 2) / 2;
-    line = 'Giặt ủi ' + String(billableKg).replace('.', ',') + ' kg x ' + vnd(25000);
-    if (order.member && billableKg > 5) line = line + ', thành viên -10%';
-    if (order.rush) line = line + ', gấp +50%';
-    line = line + ' = ' + vnd(calculatePrice(order));
-    return line;
-  }
-  if (order.service === 'iron') {
-    if (billableKg < 2) billableKg = 2;
-    billableKg = Math.ceil(billableKg * 2) / 2;
-    line = 'Ủi ' + String(billableKg).replace('.', ',') + ' kg x ' + vnd(12000);
-    if (order.member && billableKg > 5) line = line + ', thành viên -10%';
-    if (order.rush) line = line + ', gấp +30%';
-    line = line + ' = ' + vnd(calculatePrice(order));
-    return line;
+  const kgService = KG_SERVICES[order.service];
+  if (kgService) {
+    const billableKg = normalizeBillableKg(order.kg, kgService.minKg);
+    const kgText = String(billableKg).replace('.', ',');
+    const modifiers = formatInvoiceModifiers(billableKg, order.member, order.rush, kgService.rushRate);
+    return `${kgService.label} ${kgText} kg x ${vnd(kgService.unitPrice)}${modifiers} = ${vnd(calculatePrice(order))}`;
   }
   if (order.service === 'dry_clean') {
-    let itemCount = order.item_count;
-    if (!itemCount) itemCount = 0;
-    line = 'Giặt khô ' + itemCount + ' món x ' + vnd(60000);
-    if (order.member && itemCount > 5) line = line + ', thành viên -10%';
-    if (order.rush) line = line + ', gấp +50%';
-    line = line + ' = ' + vnd(calculatePrice(order));
-    return line;
+    const itemCount = order.item_count || 0;
+    const modifiers = formatInvoiceModifiers(itemCount, order.member, order.rush, DRY_CLEAN_SERVICE.rushRate);
+    return `${DRY_CLEAN_SERVICE.label} ${itemCount} món x ${vnd(DRY_CLEAN_SERVICE.unitPrice)}${modifiers} = ${vnd(calculatePrice(order))}`;
   }
   return 'Dịch vụ không rõ: ' + order.service;
 }
