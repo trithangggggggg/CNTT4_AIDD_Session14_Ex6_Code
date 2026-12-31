@@ -3,44 +3,40 @@
 // order = { service, kg, item_count, rush, member }
 const { vnd } = require('./utils/money');
 
+const KG_SERVICES = {
+  wash_dry: { label: 'Giặt sấy', minKg: 3, unitPrice: 15000, rushRate: 50 },
+  wash_iron: { label: 'Giặt ủi', minKg: 3, unitPrice: 25000, rushRate: 50 },
+  iron: { label: 'Ủi', minKg: 2, unitPrice: 12000, rushRate: 30 },
+};
+
+function normalizeBillableKg(kg, minKg) {
+  let billableKg = kg;
+  if (billableKg < minKg) billableKg = minKg;
+  return Math.ceil(billableKg * 2) / 2;
+}
+
+function applyDiscountsAndRounding(subtotal, quantity, member, rush, rushRate) {
+  let total = subtotal;
+  if (member && quantity > 5) total = total - total * 10 / 100;
+  if (rush) total = total + total * rushRate / 100;
+  return Math.round(total / 1000) * 1000;
+}
+
 function calculatePrice(order) {
-  let total = 0;
-  let billableKg = order.kg;
-  if (order.service === 'wash_dry') {
-    if (billableKg < 3) billableKg = 3;
-    billableKg = Math.ceil(billableKg * 2) / 2;
-    total = billableKg * 15000;
-    if (order.member && billableKg > 5) total = total - total * 10 / 100;
-    if (order.rush) total = total + total * 50 / 100;
-    total = Math.round(total / 1000) * 1000;
-    return total;
-  }
-  if (order.service === 'wash_iron') {
-    if (billableKg < 3) billableKg = 3;
-    billableKg = Math.ceil(billableKg * 2) / 2;
-    total = billableKg * 25000;
-    if (order.member && billableKg > 5) total = total - total * 10 / 100;
-    if (order.rush) total = total + total * 50 / 100;
-    total = Math.round(total / 1000) * 1000;
-    return total;
-  }
-  if (order.service === 'iron') {
-    if (billableKg < 2) billableKg = 2;
-    billableKg = Math.ceil(billableKg * 2) / 2;
-    total = billableKg * 12000;
-    if (order.member && billableKg > 5) total = total - total * 10 / 100;
-    if (order.rush) total = total + total * 30 / 100;
-    total = Math.round(total / 1000) * 1000;
-    return total;
+  const kgService = KG_SERVICES[order.service];
+  if (kgService) {
+    const billableKg = normalizeBillableKg(order.kg, kgService.minKg);
+    return applyDiscountsAndRounding(
+      billableKg * kgService.unitPrice,
+      billableKg,
+      order.member,
+      order.rush,
+      kgService.rushRate
+    );
   }
   if (order.service === 'dry_clean') {
-    let itemCount = order.item_count;
-    if (!itemCount) itemCount = 0;
-    total = itemCount * 60000;
-    if (order.member && itemCount > 5) total = total - total * 10 / 100;
-    if (order.rush) total = total + total * 50 / 100;
-    total = Math.round(total / 1000) * 1000;
-    return total;
+    const itemCount = order.item_count || 0;
+    return applyDiscountsAndRounding(itemCount * 60000, itemCount, order.member, order.rush, 50);
   }
   return -1;
 }
